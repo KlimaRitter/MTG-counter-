@@ -1,0 +1,566 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MTG Life Counter</title>
+<style>
+  :root {
+    font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body[data-theme="dark"] {
+    --bg: #101216; --surface: #1A1D24; --card-base: #171A20;
+    --soft: rgba(255,255,255,.06); --soft-hover: rgba(255,255,255,.12);
+    --border: rgba(255,255,255,.10); --text: #F2F3F5;
+    --subtext: rgba(255,255,255,.50); --faint: rgba(255,255,255,.32);
+    --good: #6EE7B7; --good-border: rgba(16,185,129,.4);
+    --bad: #FDA4AF; --bad-border: rgba(244,63,94,.4);
+    --overlay: rgba(0,0,0,.75); --backdrop: rgba(0,0,0,.7);
+  }
+  body[data-theme="light"] {
+    --bg: #F4F1EA; --surface: #FFFFFF; --card-base: #FFFFFF;
+    --soft: rgba(38,41,46,.05); --soft-hover: rgba(38,41,46,.10);
+    --border: rgba(38,41,46,.14); --text: #26292E;
+    --subtext: rgba(38,41,46,.55); --faint: rgba(38,41,46,.38);
+    --good: #157A4E; --good-border: rgba(21,122,78,.35);
+    --bad: #C23B3B; --bad-border: rgba(194,59,59,.35);
+    --overlay: rgba(244,241,234,.85); --backdrop: rgba(38,41,46,.35);
+  }
+  body { background: var(--bg); color: var(--text); }
+  button { font-family: inherit; cursor: pointer; }
+  button:disabled { opacity: .3; cursor: default; }
+
+  /* ---------- Setup ---------- */
+  .setup-wrap { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto; }
+  .setup { position: relative; width: 100%; max-width: 28rem; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  .setup h1 { font-size: 24px; letter-spacing: -0.02em; }
+  .setup .sub { margin-top: 4px; font-size: 14px; color: var(--subtext); }
+  .theme-float { position: absolute; top: 16px; right: 16px; }
+  .field-label { display: block; margin-top: 20px; font-size: 12px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--subtext); }
+  .seg { display: flex; flex: 1; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .seg button { flex: 1; padding: 10px 0; font-size: 16px; font-weight: 700; background: transparent; border: none; color: var(--subtext); }
+  .seg button.active { background: var(--soft-hover); color: var(--text); }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .num-input { width: 64px; padding: 10px 0; text-align: center; font-size: 16px; font-weight: 700; color: var(--text); background: var(--soft); border: 1px solid var(--border); border-radius: 10px; outline: none; }
+  .stepper { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+  .stepper button { width: 40px; height: 40px; font-size: 20px; color: var(--text); background: var(--soft); border: 1px solid var(--border); border-radius: 10px; }
+  .stepper .count { width: 32px; text-align: center; font-size: 20px; font-weight: 700; }
+  .stepper .hint { font-size: 14px; color: var(--subtext); }
+  .player-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 10px 12px; background: var(--soft); border: 1px solid; border-radius: 12px; }
+  .dot { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--subtext); }
+  .player-row input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; font-size: 16px; font-weight: 600; }
+  .color-name { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+  .mirror-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; padding: 12px 16px; background: var(--soft); border: 1px solid var(--border); border-radius: 12px; color: var(--text); text-align: left; }
+  .mirror-row .t { display: block; font-size: 14px; font-weight: 600; }
+  .mirror-row .d { display: block; font-size: 12px; color: var(--subtext); }
+  .switch { position: relative; width: 44px; height: 24px; flex: none; border-radius: 999px; background: var(--border); transition: background .15s; }
+  .switch.on { background: var(--good); }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: left .15s; }
+  .switch.on::after { left: 22px; }
+  .primary { width: 100%; margin-top: 24px; padding: 14px 0; font-size: 18px; font-weight: 700; color: var(--bg); background: var(--text); border: none; border-radius: 12px; }
+  .link-btn { width: 100%; margin-top: 8px; padding: 8px 0; font-size: 14px; background: none; border: none; color: var(--subtext); }
+  .setup-hint { margin-top: 16px; font-size: 12px; line-height: 1.5; color: var(--faint); text-align: center; }
+
+  /* ---------- Game layout ---------- */
+  .game { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+  .slot { min-height: 0; }
+  .layout-two, .layout-three { flex: 1; display: flex; flex-direction: column; padding: 8px; min-height: 0; }
+  .layout-two .slot, .layout-three .top-slot { flex: 1; }
+  .layout-three .top-slot { flex: 1.2; }
+  .bottom-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-height: 0; }
+  .center-strip { position: relative; flex: none; height: 64px; display: flex; align-items: center; justify-content: center; }
+  .center-strip::before { content: ""; position: absolute; left: 12px; right: 12px; top: 50%; height: 1px; background: var(--border); }
+  .layout-four { position: relative; flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; padding: 8px; min-height: 0; }
+  .cross-v { position: absolute; top: 8px; bottom: 8px; left: 50%; width: 1px; background: var(--border); z-index: 10; pointer-events: none; }
+  .cross-h { position: absolute; left: 8px; right: 8px; top: 50%; height: 1px; background: var(--border); z-index: 10; pointer-events: none; }
+  .center-overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+
+  .tools { position: relative; z-index: 30; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; box-shadow: 0 8px 24px rgba(0,0,0,.35); pointer-events: auto; }
+  .tool-btn { padding: 8px 10px; font-size: 14px; font-weight: 500; color: var(--subtext); background: var(--soft); border: 1px solid var(--border); border-radius: 10px; }
+  .tool-btn.active { color: var(--text); background: var(--soft-hover); border-color: var(--subtext); }
+
+  /* ---------- Player card ---------- */
+  .card { position: relative; height: 100%; display: flex; flex-direction: column; border: 2px solid; border-radius: 16px; overflow: hidden; transition: transform .25s; }
+  .card.flipped { transform: rotate(180deg); }
+  .topbar { height: 6px; flex: none; }
+  .card-body { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 16px; min-height: 0; }
+  .compact .card-body { padding: 12px; }
+  .name-row { display: flex; align-items: center; gap: 8px; flex: none; }
+  .name-row .dot { width: 16px; height: 16px; }
+  .name-input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; font-size: 16px; font-weight: 700; color: inherit; }
+  .name-input::placeholder { color: inherit; opacity: .5; }
+  .remove-btn { background: none; border: none; font-size: 14px; color: inherit; opacity: .4; padding: 4px 8px; }
+  .middle { flex: 1; display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 0; }
+  .compact .middle { flex-direction: column; gap: 8px; }
+  .life-btn { position: relative; display: flex; flex-direction: column; align-items: center; padding: 4px 8px; background: none; border: none; color: inherit; }
+  .life-num { font-size: clamp(3.5rem, 14vh, 7rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .compact .life-num { font-size: clamp(2.75rem, 9vh, 4.5rem); }
+  .life-label { margin-top: 4px; font-size: 11px; font-weight: 600; letter-spacing: .25em; text-transform: uppercase; opacity: .6; }
+  .life-edit { width: 112px; padding: 4px 8px; text-align: center; font-size: 48px; font-weight: 700; color: inherit; background: rgba(127,127,127,.15); border: 1px solid; border-radius: 12px; outline: none; font-variant-numeric: tabular-nums; }
+  .big-btn { flex: none; width: clamp(3rem, 9vh, 5rem); height: clamp(3rem, 9vh, 5rem); font-size: 36px; font-weight: 300; color: inherit; border: 2px solid; border-radius: 16px; }
+  .big-btn:active { transform: scale(.9); }
+  .plusminus-row { display: flex; gap: 8px; width: 100%; }
+  .plusminus-row .big-btn { flex: 1; width: auto; height: 56px; font-size: 30px; }
+  .chip { position: absolute; top: -42px; left: 50%; transform: translateX(-50%); z-index: 20; padding: 6px 20px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--surface); border: 2px solid; border-radius: 999px; box-shadow: 0 6px 16px rgba(0,0,0,.3); white-space: nowrap; }
+  .chip.good { color: var(--good); border-color: var(--good-border); }
+  .chip.bad { color: var(--bad); border-color: var(--bad-border); }
+  .poison-row { flex: none; display: flex; justify-content: center; }
+  .poison { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid; border-radius: 10px; color: inherit; }
+  .poison button { padding: 2px 8px; font-size: 18px; line-height: 1; color: inherit; background: none; border: none; opacity: .75; }
+  .poison .val { width: 20px; text-align: center; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .poison .icon { padding: 0 4px; font-size: 12px; opacity: .6; }
+  .dead-overlay { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: var(--overlay); }
+  .dead-overlay span { font-size: 16px; font-weight: 700; letter-spacing: .25em; text-transform: uppercase; color: var(--subtext); }
+
+  /* ---------- Modals ---------- */
+  .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--backdrop); }
+  .modal { width: 100%; max-width: 320px; display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 32px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
+  .modal .label { font-size: 12px; font-weight: 600; letter-spacing: .25em; text-transform: uppercase; color: var(--subtext); }
+  .modal .big { font-size: 72px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+  .modal .emoji { font-size: 60px; }
+  .modal .result { font-size: 20px; font-weight: 600; color: var(--text); }
+  .modal .btn-row { display: flex; gap: 8px; width: 100%; }
+  .modal button.action { flex: 1; padding: 10px 0; font-size: 14px; font-weight: 500; color: var(--text); background: var(--soft); border: 1px solid var(--border); border-radius: 10px; }
+  .modal .close { width: 100%; }
+  .spin { animation: spin .5s ease; }
+  @keyframes spin { 0% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } 75% { transform: rotate(-8deg); } 100% { transform: rotate(0); } }
+  .flip { animation: flip .5s ease; }
+  @keyframes flip { 0% { transform: rotateY(0); } 100% { transform: rotateY(1080deg); } }
+</style>
+</head>
+<body data-theme="dark">
+<div id="app"></div>
+
+<script>
+"use strict";
+
+var DARK_COLORS = [
+  { name: "White", hex: "#F4EDD3" },
+  { name: "Blue", hex: "#82C4FF" },
+  { name: "Black", hex: "#C9A7F5" },
+  { name: "Red", hex: "#FF9E8A" },
+  { name: "Green", hex: "#9BE8B0" },
+  { name: "Gold", hex: "#F5CE7A" }
+];
+var LIGHT_COLORS = [
+  { name: "White", hex: "#A98A2E" },
+  { name: "Blue", hex: "#2F6FED" },
+  { name: "Black", hex: "#7C5CBF" },
+  { name: "Red", hex: "#DE5B45" },
+  { name: "Green", hex: "#2E9E6B" },
+  { name: "Gold", hex: "#D97A2B" }
+];
+var START_LIFE_OPTIONS = [20, 25, 30, 40];
+var COMMIT_DELAY = 650;
+
+var state = {
+  screen: "setup",
+  theme: "dark",
+  config: {
+    startLife: 40,
+    mirrored: true,
+    players: [
+      { name: "", colorIndex: 1 },
+      { name: "", colorIndex: 3 }
+    ]
+  },
+  players: [],
+  pending: [],
+  timers: [],
+  history: [],
+  future: [],
+  editing: null,
+  modal: null
+};
+
+function palette() { return state.theme === "dark" ? DARK_COLORS : LIGHT_COLORS; }
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function luminance(hex) {
+  var r = parseInt(hex.slice(1, 3), 16) / 255;
+  var g = parseInt(hex.slice(3, 5), 16) / 255;
+  var b = parseInt(hex.slice(5, 7), 16) / 255;
+  function lin(c) { return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+function getContrast(hex) {
+  return luminance(hex) > 0.35
+    ? { text: "rgba(22,24,28,.92)", sub: "rgba(22,24,28,.6)", soft: "rgba(22,24,28,.08)", border: "rgba(22,24,28,.22)" }
+    : { text: "rgba(255,255,255,.95)", sub: "rgba(255,255,255,.75)", soft: "rgba(255,255,255,.16)", border: "rgba(255,255,255,.35)" };
+}
+
+/* ---------- State mutations ---------- */
+function snapshot() {
+  state.history.push(JSON.stringify(state.players));
+  if (state.history.length > 50) state.history.shift();
+  state.future = [];
+}
+function undo() {
+  if (!state.history.length) return;
+  state.future.push(JSON.stringify(state.players));
+  state.players = JSON.parse(state.history.pop());
+  state.pending = state.players.map(function () { return 0; });
+  render();
+}
+function redo() {
+  if (!state.future.length) return;
+  state.history.push(JSON.stringify(state.players));
+  state.players = JSON.parse(state.future.pop());
+  state.pending = state.players.map(function () { return 0; });
+  render();
+}
+function adjust(i, d) {
+  state.pending[i] = (state.pending[i] || 0) + d;
+  clearTimeout(state.timers[i]);
+  state.timers[i] = setTimeout(function () {
+    var delta = state.pending[i];
+    state.pending[i] = 0;
+    if (delta && state.players[i]) {
+      snapshot();
+      state.players[i].life += delta;
+    }
+    render();
+  }, COMMIT_DELAY);
+  render();
+}
+function cancelPending(i) {
+  clearTimeout(state.timers[i]);
+  state.pending[i] = 0;
+  render();
+}
+function change(i, patch) {
+  snapshot();
+  Object.assign(state.players[i], patch);
+  render();
+}
+function cycleColor(i) {
+  snapshot();
+  state.players[i].colorIndex = (state.players[i].colorIndex + 1) % palette().length;
+  render();
+}
+function removePlayer(i) {
+  if (state.players.length <= 2) return;
+  snapshot();
+  state.players.splice(i, 1);
+  state.pending.splice(i, 1);
+  render();
+}
+function resetGame() {
+  snapshot();
+  state.players.forEach(function (p) { p.life = state.config.startLife; p.poison = 0; });
+  state.pending = state.players.map(function () { return 0; });
+  state.timers.forEach(clearTimeout);
+  render();
+}
+function startGame() {
+  state.players = state.config.players.map(function (p) {
+    return { name: p.name, life: state.config.startLife, poison: 0, colorIndex: p.colorIndex };
+  });
+  state.pending = state.players.map(function () { return 0; });
+  state.history = [];
+  state.future = [];
+  state.screen = "game";
+  render();
+}
+function setCount(n) {
+  var count = Math.max(2, Math.min(4, n));
+  var players = state.config.players.slice(0, count);
+  while (players.length < count) {
+    players.push({ name: "", colorIndex: players.length % palette().length });
+  }
+  state.config.players = players;
+  render();
+}
+function openDice(sides) {
+  state.modal = { type: "dice", sides: sides, value: sides, rolling: true };
+  render();
+  setTimeout(function () {
+    if (!state.modal || state.modal.type !== "dice") return;
+    state.modal.value = 1 + Math.floor(Math.random() * sides);
+    state.modal.rolling = false;
+    render();
+  }, 500);
+}
+function flipCoin() {
+  state.modal = { type: "coin", rolling: true, result: null };
+  render();
+  setTimeout(function () {
+    if (!state.modal || state.modal.type !== "coin") return;
+    state.modal.rolling = false;
+    state.modal.result = Math.random() < 0.5 ? "Heads" : "Tails";
+    render();
+  }, 500);
+}
+
+/* ---------- Templates ---------- */
+function toolsHTML() {
+  return '<div class="tools">' +
+    '<button class="tool-btn" data-action="tool-theme" title="Toggle light / dark mode">' + (state.theme === "dark" ? "☀️" : "🌙") + '</button>' +
+    '<button class="tool-btn" data-action="tool-setup" title="Game setup">⚙</button>' +
+    '<button class="tool-btn" data-action="tool-undo" title="Undo" ' + (state.history.length ? "" : "disabled") + '>↶</button>' +
+    '<button class="tool-btn" data-action="tool-redo" title="Redo" ' + (state.future.length ? "" : "disabled") + '>↷</button>' +
+    '<button class="tool-btn" data-action="tool-dice" title="Roll a d20">🎲</button>' +
+    '<button class="tool-btn" data-action="tool-coin" title="Flip a coin">🪙</button>' +
+    '<button class="tool-btn ' + (state.config.mirrored ? "active" : "") + '" data-action="tool-mirror" title="Rotate top row 180°">⇅</button>' +
+    '<button class="tool-btn" data-action="tool-reset" title="New game at ' + state.config.startLife + ' life">⟳</button>' +
+    '</div>';
+}
+
+function cardHTML(p, i, compact, flipped) {
+  var colors = palette();
+  var color = colors[p.colorIndex % colors.length];
+  var hex = color.hex;
+  var con = getContrast(hex);
+  var alive = p.life > 0 && p.poison < 10;
+  var pending = state.pending[i] || 0;
+  var btnStyle = "border-color:" + con.border + ";background:" + con.soft + ";color:" + con.text + ";";
+
+  var html = '<div class="card ' + (compact ? "compact " : "") + (flipped ? "flipped" : "") + '" ' +
+    'style="background:' + (alive ? hex : "var(--card-base)") + ";border-color:" + (alive ? con.border : "var(--border)") + ";color:" + con.text + ';">';
+  html += '<div class="topbar" style="background:' + (alive ? con.border : "var(--border)") + ';"></div>';
+
+  if (!alive) {
+    html += '<div class="dead-overlay"><span>Eliminated</span></div>';
+  }
+
+  html += '<div class="card-body">';
+  html += '<div class="name-row">' +
+    '<button class="dot" data-action="color" data-i="' + i + '" title="Change color" style="background:' + con.text + ";border-color:" + con.border + ';"></button>' +
+    '<input class="name-input" data-action="name" data-i="' + i + '" value="' + esc(p.name) + '" placeholder="Player ' + (i + 1) + '" />' +
+    (state.players.length > 2 ? '<button class="remove-btn" data-action="remove" data-i="' + i + '" title="Remove player">✕</button>' : "") +
+    '</div>';
+
+  var lifeBlock = "";
+  if (state.editing === i) {
+    lifeBlock = '<input id="life-edit" class="life-edit" inputmode="numeric" data-i="' + i + '" value="' + p.life + '" style="border-color:' + con.border + ';" />';
+  } else {
+    lifeBlock = '<button class="life-btn" data-action="edit-life" data-i="' + i + '" title="Tap to type an exact value">';
+    if (pending !== 0) {
+      lifeBlock += '<span class="chip ' + (pending > 0 ? "good" : "bad") + '" data-action="cancel-pending" data-i="' + i + '" title="Click to cancel">' +
+        (pending > 0 ? "+" + pending : pending) + '</span>';
+    }
+    lifeBlock += '<span class="life-num">' + p.life + '</span><span class="life-label">Life</span></button>';
+  }
+  var decBtn = '<button class="big-btn" data-action="dec" data-i="' + i + '" style="' + btnStyle + '" title="Click: −1 · Right-click: −5">−</button>';
+  var incBtn = '<button class="big-btn" data-action="inc" data-i="' + i + '" style="' + btnStyle + '" title="Click: +1 · Right-click: +5">+</button>';
+
+  html += '<div class="middle">';
+  if (compact) {
+    html += lifeBlock + '<div class="plusminus-row">' + decBtn + incBtn + '</div>';
+  } else {
+    html += decBtn + lifeBlock + incBtn;
+  }
+  html += '</div>';
+
+  html += '<div class="poison-row"><div class="poison" style="' + btnStyle + '">' +
+    '<span class="icon" title="Poison counters">☠</span>' +
+    '<button data-action="poison-dec" data-i="' + i + '" style="color:' + con.sub + ';">−</button>' +
+    '<span class="val">' + p.poison + '</span>' +
+    '<button data-action="poison-inc" data-i="' + i + '" style="color:' + con.sub + ';">+</button>' +
+    '</div></div>';
+
+  html += '</div></div>';
+  return html;
+}
+
+function gameHTML() {
+  var n = state.players.length;
+  var topRowCount = n === 3 ? 1 : (n === 4 ? 2 : (n === 2 ? 1 : 0));
+  function card(i, compact) {
+    return cardHTML(state.players[i], i, compact, state.config.mirrored && i < topRowCount);
+  }
+  var html = '<div class="game">';
+  if (n === 2) {
+    html += '<main class="layout-two">' +
+      '<div class="slot">' + card(0, false) + '</div>' +
+      '<div class="center-strip">' + toolsHTML() + '</div>' +
+      '<div class="slot">' + card(1, false) + '</div>' +
+      '</main>';
+  } else if (n === 3) {
+    html += '<main class="layout-three">' +
+      '<div class="top-slot slot">' + card(0, false) + '</div>' +
+      '<div class="center-strip">' + toolsHTML() + '</div>' +
+      '<div class="bottom-grid"><div class="slot">' + card(1, true) + '</div><div class="slot">' + card(2, true) + '</div></div>' +
+      '</main>';
+  } else if (n === 4) {
+    html += '<main class="layout-four">';
+    for (var i = 0; i < 4; i++) html += '<div class="slot">' + card(i, true) + '</div>';
+    html += '<div class="cross-v"></div><div class="cross-h"></div>' +
+      '<div class="center-overlay">' + toolsHTML() + '</div>' +
+      '</main>';
+  }
+  html += '</div>';
+  return html;
+}
+
+function setupHTML() {
+  var c = state.config;
+  var colors = palette();
+  var inGame = state.players.length > 0;
+  var html = '<div class="setup-wrap"><div class="setup">' +
+    '<button class="tool-btn theme-float" data-action="tool-theme" title="Toggle light / dark mode">' + (state.theme === "dark" ? "☀️" : "🌙") + '</button>' +
+    '<h1>Life Counter</h1><p class="sub">Magic: The Gathering · Game setup</p>';
+
+  html += '<label class="field-label">Starting life</label><div class="row"><div class="seg">';
+  START_LIFE_OPTIONS.forEach(function (n) {
+    html += '<button data-action="cfg-life-preset" data-v="' + n + '" class="' + (c.startLife === n ? "active" : "") + '">' + n + '</button>';
+  });
+  html += '</div><input class="num-input" data-action="cfg-life" inputmode="numeric" value="' + c.startLife + '" title="Custom starting life" /></div>';
+
+  html += '<label class="field-label">Players</label><div class="stepper">' +
+    '<button data-action="cfg-count-minus">−</button>' +
+    '<span class="count">' + c.players.length + '</span>' +
+    '<button data-action="cfg-count-plus">+</button>' +
+    '<span class="hint">' + (c.players.length === 4 ? "Everyone gets a quadrant" : "2–4 players") + '</span></div>';
+
+  c.players.forEach(function (p, i) {
+    var col = colors[p.colorIndex % colors.length];
+    html += '<div class="player-row" style="border-color:' + col.hex + '55;">' +
+      '<button class="dot" data-action="cfg-color" data-i="' + i + '" title="Change color" style="background:' + col.hex + ';"></button>' +
+      '<input data-action="cfg-name" data-i="' + i + '" value="' + esc(p.name) + '" placeholder="Player ' + (i + 1) + '" style="color:' + col.hex + ';" />' +
+      '<span class="color-name">' + col.name + '</span></div>';
+  });
+
+  html += '<button class="mirror-row" data-action="cfg-mirror">' +
+    '<span><span class="t">⇅ Rotate top row 180°</span><span class="d">For players sitting across the table from each other</span></span>' +
+    '<span class="switch ' + (c.mirrored ? "on" : "") + '"></span></button>';
+
+  html += '<button class="primary" data-action="start" ' + (c.startLife <= 0 ? "disabled" : "") + '>' + (inGame ? "Apply & Restart" : "Start Game") + '</button>';
+  if (inGame) html += '<button class="link-btn" data-action="back">Back to game</button>';
+  html += '<p class="setup-hint">Tap the life number to type a value · Right-click ± for ±5<br/>0 life or 10 poison eliminates a player</p>';
+  html += '</div></div>';
+  return html;
+}
+
+function modalHTML() {
+  var m = state.modal;
+  if (!m) return "";
+  var html = '<div class="modal-backdrop" data-action="close-modal"><div class="modal" data-stop="1">';
+  if (m.type === "dice") {
+    html += '<span class="label">d' + m.sides + '</span>' +
+      '<span class="big ' + (m.rolling ? "spin" : "") + '">' + (m.rolling ? "…" : m.value) + '</span>';
+    if (!m.rolling) {
+      html += '<div class="btn-row">' +
+        '<button class="action" data-action="dice-reroll">Reroll</button>' +
+        '<button class="action" data-action="dice-switch">d' + (m.sides === 20 ? 6 : 20) + '</button></div>';
+    }
+  } else {
+    html += '<span class="label">Coin Flip</span>' +
+      '<span class="emoji ' + (m.rolling ? "flip" : "") + '">' + (m.rolling ? "🪙" : (m.result === "Heads" ? "👑" : "🦅")) + '</span>' +
+      '<span class="result">' + (m.rolling ? "…" : m.result) + '</span>';
+    if (!m.rolling) html += '<button class="action" data-action="coin-again" style="width:100%;">Again</button>';
+  }
+  html += '<button class="action close" data-action="close-modal">Close</button></div></div>';
+  return html;
+}
+
+/* ---------- Render ---------- */
+function render() {
+  document.body.dataset.theme = state.theme;
+  var app = document.getElementById("app");
+  app.innerHTML = (state.screen === "setup" ? setupHTML() : gameHTML()) + modalHTML();
+  if (state.editing !== null) {
+    var inp = document.getElementById("life-edit");
+    if (inp) { inp.focus(); inp.select(); }
+  }
+}
+
+/* ---------- Events ---------- */
+var app = document.getElementById("app");
+
+app.addEventListener("click", function (e) {
+  var el = e.target.closest("[data-action]");
+  if (!el) return;
+  var a = el.dataset.action;
+  var i = parseInt(el.dataset.i, 10);
+  if (a === "close-modal" && e.target.closest(".modal") && !e.target.closest("button[data-action='close-modal']")) return;
+
+  switch (a) {
+    case "tool-theme": state.theme = state.theme === "dark" ? "light" : "dark"; render(); break;
+    case "tool-setup": state.screen = "setup"; render(); break;
+    case "tool-undo": undo(); break;
+    case "tool-redo": redo(); break;
+    case "tool-dice": openDice(20); break;
+    case "tool-coin": flipCoin(); break;
+    case "tool-mirror": state.config.mirrored = !state.config.mirrored; render(); break;
+    case "tool-reset": resetGame(); break;
+    case "dec": adjust(i, -1); break;
+    case "inc": adjust(i, 1); break;
+    case "cancel-pending": cancelPending(i); break;
+    case "edit-life": state.editing = i; render(); break;
+    case "color": cycleColor(i); break;
+    case "remove": removePlayer(i); break;
+    case "poison-dec": change(i, { poison: state.players[i].poison - 1 }); break;
+    case "poison-inc": change(i, { poison: state.players[i].poison + 1 }); break;
+    case "cfg-life-preset": state.config.startLife = parseInt(el.dataset.v, 10); render(); break;
+    case "cfg-count-minus": setCount(state.config.players.length - 1); break;
+    case "cfg-count-plus": setCount(state.config.players.length + 1); break;
+    case "cfg-color":
+      state.config.players[i].colorIndex = (state.config.players[i].colorIndex + 1) % palette().length;
+      render();
+      break;
+    case "cfg-mirror": state.config.mirrored = !state.config.mirrored; render(); break;
+    case "start": startGame(); break;
+    case "back": state.screen = "game"; render(); break;
+    case "close-modal": state.modal = null; render(); break;
+    case "dice-reroll": openDice(state.modal.sides); break;
+    case "dice-switch": openDice(state.modal.sides === 20 ? 6 : 20); break;
+    case "coin-again": flipCoin(); break;
+  }
+});
+
+app.addEventListener("contextmenu", function (e) {
+  var el = e.target.closest("[data-action='dec'],[data-action='inc']");
+  if (!el) return;
+  e.preventDefault();
+  adjust(parseInt(el.dataset.i, 10), el.dataset.action === "dec" ? -5 : 5);
+});
+
+app.addEventListener("input", function (e) {
+  var el = e.target;
+  var a = el.dataset.action;
+  var i = parseInt(el.dataset.i, 10);
+  if (a === "name") {
+    state.players[i].name = el.value;
+  } else if (a === "cfg-name") {
+    state.config.players[i].name = el.value;
+  } else if (a === "cfg-life") {
+    var n = parseInt(el.value.replace(/[^0-9]/g, ""), 10);
+    state.config.startLife = isNaN(n) ? 0 : Math.min(999, n);
+  } else if (el.id === "life-edit") {
+    el.value = el.value.replace(/[^0-9-]/g, "");
+  }
+});
+
+function commitLifeEdit(el) {
+  if (state.editing === null) return;
+  var i = state.editing;
+  var n = parseInt(el.value, 10);
+  state.editing = null;
+  if (!isNaN(n) && state.players[i]) {
+    snapshot();
+    state.players[i].life = n;
+  }
+  render();
+}
+
+app.addEventListener("focusout", function (e) {
+  if (e.target.id === "life-edit") commitLifeEdit(e.target);
+});
+
+app.addEventListener("keydown", function (e) {
+  if (e.target.id === "life-edit") {
+    if (e.key === "Enter") { e.preventDefault(); commitLifeEdit(e.target); }
+    if (e.key === "Escape") { state.editing = null; render(); }
+  }
+});
+
+render();
+</script>
+</body>
+</html>
