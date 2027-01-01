@@ -40,6 +40,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .tag small{font-size:15px;background:#fff;color:var(--ink);border-radius:99px;padding:1px 8px;font-weight:700}
 .out{position:absolute;top:calc(12cqh + 4px);left:50%;translate:-50% 0;font-size:13px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;background:var(--ink);color:#fff;padding:6px 14px;border-radius:99px;pointer-events:none}
 .card.dead{filter:saturate(.15) brightness(.5)}
+.startflag{position:absolute;top:12px;left:50%;translate:-50% 0;display:none;align-items:center;background:#fff;color:var(--ink);font-size:13px;font-weight:800;letter-spacing:.18em;padding:5px 14px;border-radius:99px;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none;z-index:3}
+.card.starter .startflag{display:flex;animation:pop .3s cubic-bezier(.2,.9,.3,1.15)}
+.card.starter{box-shadow:inset 0 0 0 4px #fff}
+.card.pick{filter:brightness(1.3) saturate(1.25)}
+.card.pick::after{content:"";position:absolute;inset:0;border:4px solid #fff;pointer-events:none}
 .card.dead .delta.on~.out{opacity:0}
 #menuBtn{position:fixed;left:50%;top:50%;translate:-50% -50%;width:68px;height:68px;border-radius:50%;border:6px solid var(--ink);background:#fff;color:var(--ink);display:flex;align-items:center;justify-content:center;transition:scale .18s}
 #menuBtn:active{scale:.92}
@@ -132,7 +137,7 @@ function build(){
   b.className="n"+n;
   b.innerHTML=S.players.map((p,i)=>'<section class="card'+(S.cfg.mirror&&i<top?" flip":"")+'" data-i="'+i+'">'+
     '<button class="zone dec" data-d="-1">−</button><button class="zone inc" data-d="1">+</button>'+
-    '<div class="life" aria-live="polite"></div><div class="delta"></div><div class="out" hidden>Ausgeschieden</div>'+
+    '<div class="startflag">★ START</div><div class="life" aria-live="polite"></div><div class="delta"></div><div class="out" hidden>Ausgeschieden</div>'+
     '<button class="tag" data-act="player"></button></section>').join("");
   update();
 }
@@ -147,8 +152,41 @@ function update(){
     el.querySelector(".inc").setAttribute("aria-label",nameOf(p,i)+": ein Leben mehr");
     const dead=p.life<=0||p.poison>=10;
     el.classList.toggle("dead",dead);el.querySelector(".out").hidden=!dead;
+    el.classList.toggle("starter",S.starter===i);
   });
   save();
+}
+/* ---------- Startspieler: Roulette-Automatik ---------- */
+let picking=false;
+function randomIndex(n){
+  try{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n}catch(e){return Math.floor(Math.random()*n)}
+}
+function pickStarter(){
+  const n=S.players.length;
+  if(picking||!n)return;
+  const win=randomIndex(n);
+  S.starter=null;update();
+  if(still()||n<2){S.starter=win;update();return}
+  picking=true;
+  const cards=[...document.querySelectorAll(".card")];
+  const delays=[90,90,110,130,160,200,260,340];
+  let cur=randomIndex(n),t=0;
+  const steps=[];
+  for(let k=0;k<delays.length;k++){cur=(cur+1+randomIndex(2))%n;steps.push(cur)}
+  steps.push(win);
+  steps.forEach((s,k)=>{
+    t+=delays[Math.min(k,delays.length-1)];
+    setTimeout(()=>{
+      cards.forEach(c=>c.classList.remove("pick"));
+      if(cards[s])cards[s].classList.add("pick");
+      if(navigator.vibrate)try{navigator.vibrate(8)}catch(e){}
+    },t);
+  });
+  setTimeout(()=>{
+    cards.forEach(c=>c.classList.remove("pick"));
+    S.starter=win;picking=false;update();
+    if(navigator.vibrate)try{navigator.vibrate([20,60,30])}catch(e){}
+  },t+500);
 }
 /* Erst mitzählen, nach kurzer Pause verrechnen */
 const WAIT=1500;
@@ -236,7 +274,7 @@ function render(){
     if(mark){const f=L.querySelector(mark);if(f)f.focus({preventScroll:true})}
     return;
   }else if(t==="confirm"){
-    h=head("Neues Spiel?")+'<p class="hint">Alle starten wieder mit '+S.cfg.start+' Leben.</p><div class="row">'+btn("close","Abbrechen")+btn("doReset","Neu starten","on")+'</div>';
+    h=head("Neues Spiel?")+'<p class="hint">Alle starten wieder mit '+S.cfg.start+' Leben. Der Startspieler wird neu ausgewürfelt.</p><div class="row">'+btn("close","Abbrechen")+btn("doReset","Neu starten","on")+'</div>';
   }else if(t==="random"){
     h=head(view.sides===2?"Münzwurf":"W"+view.sides)+'<div class="stage">'+thing(view)+'</div>'+'<div class="row">'+btn("die","Nochmal","on",'data-v="'+view.sides+'"')+btn("close","Fertig")+'</div>';
   }else if(t==="player"){
@@ -335,7 +373,7 @@ $("#layer").addEventListener("click",e=>{
   if(a==="die")return roll(v);
   if(a==="reset"){view={type:"confirm"};return render()}
   if(a==="doReset"){
-    S.players.forEach((p,i)=>{p.life=S.cfg.start;p.poison=0});S.hist=[];S.redo=[];update();return close();
+    S.players.forEach((p,i)=>{p.life=S.cfg.start;p.poison=0});S.hist=[];S.redo=[];S.starter=null;update();close();pickStarter();return;
   }
   if(a==="setup")return setup();
   if(a==="poison"){change(view.i,"poison",v);return render()}
@@ -345,7 +383,7 @@ $("#layer").addEventListener("click",e=>{
   if(a==="dcolor")draft.players[j].color=v;
   if(a==="mirror")draft.mirror=!draft.mirror;
   if(a==="go"){
-    S={cfg:draft,players:fresh(draft),hist:[],redo:[]};started=true;build();wake();return close();
+    S={cfg:draft,players:fresh(draft),hist:[],redo:[],starter:null};started=true;build();wake();close();pickStarter();return;
   }
   render();
 });
