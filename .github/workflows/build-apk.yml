@@ -34,6 +34,9 @@ jobs:
       - name: Sync web assets
         run: npx cap sync android
 
+      - name: Apply app icon
+        run: cp -r icon/res/. android/app/src/main/res/
+
       - name: Build debug APK
         run: |
           chmod +x android/gradlew
