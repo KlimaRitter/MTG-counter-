@@ -1,0 +1,8 @@
+{
+  "appId": "de.klimaritter.arenaduell",
+  "appName": "Arena Duell",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
